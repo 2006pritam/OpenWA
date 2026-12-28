@@ -1,9 +1,12 @@
 // Cloudflare Pages: serves the dashboard and forwards API and WebSocket traffic to the Render backend.
+import { handleOtp, isOtpPath } from './otp.js';
+
 const PROXIED = ['/api', '/socket.io'];
 
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    if (isOtpPath(url.pathname)) return handleOtp(request, env);
     if (!PROXIED.some((p) => url.pathname === p || url.pathname.startsWith(p + '/'))) {
       const asset = await env.ASSETS.fetch(request);
       const res = new Response(asset.body, asset);
