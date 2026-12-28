@@ -43,6 +43,7 @@ import {
   sessionNameIssues,
 } from '../utils/sessionForm';
 import { useToast, useToastActions } from '../hooks/useToast';
+import CountryCodeSelect from '../components/CountryCodeSelect';
 import { useRole } from '../hooks/useRole';
 import { useSessionPairing } from '../hooks/useSessionPairing';
 import type { TFunction } from 'i18next';
@@ -122,11 +123,18 @@ const PHONE_FORMATTING = /^[\s(]*\+?[\d\s().-]*$/;
 // number) is kept as pasted and refused, since joining its digit groups would make a number nobody typed.
 const readPairingPhone = (text: string) => {
   const normalized = normalizePhoneText(text);
-  return PHONE_FORMATTING.test(normalized.trim()) ? normalized.replace(/\D/g, '') : normalized;
+  const trimmed = normalized.trim();
+  if (!PHONE_FORMATTING.test(trimmed)) return normalized;
+  const hasPlus = trimmed.startsWith('+') || /^\(\s*\+/.test(trimmed);
+  const digits = normalized.replace(/\D/g, '');
+  return hasPlus && digits ? `+${digits}` : digits;
 };
-const pairingPhoneRefused = (text: string) => {
-  const normalized = normalizePhoneText(text);
-  return !PHONE_FORMATTING.test(normalized.trim()) || normalized.replace(/\D/g, '').length > PAIRING_PHONE_MAX_DIGITS;
+const pairingPhoneRefused = (rawText: string, combinedDigits: string) => {
+  const normalized = normalizePhoneText(rawText);
+  return (
+    !PHONE_FORMATTING.test(normalized.trim()) ||
+    combinedDigits.replace(/\D/g, '').length > PAIRING_PHONE_MAX_DIGITS
+  );
 };
 
 export function Sessions() {
@@ -302,10 +310,13 @@ export function Sessions() {
   const {
     qrData,
     pairingMode,
+    countryIso,
     phoneNumber,
+    fullPairingPhone,
     pairingCode,
     requestingPairing,
     pairingError,
+    setCountryIso,
     setPhoneNumber,
     selectPairingTab,
     handleChangeNumber,
@@ -845,7 +856,7 @@ export function Sessions() {
     }
   };
 
-  const pairingPhoneInvalid = pairingPhoneRefused(phoneNumber);
+  const pairingPhoneInvalid = pairingPhoneRefused(phoneNumber, fullPairingPhone);
   const filteredSessions = filterSessions(sessions, searchQuery, statusFilter);
   // A failed read says nothing about how many sessions there are: with none held, the banner is the only message.
   const listUnknown = listFailed && sessions.length === 0;
@@ -1098,32 +1109,39 @@ export function Sessions() {
                     <label htmlFor="pairing-phone" className="pairing-label">
                       {t('sessions.pairing.phoneLabel')}
                     </label>
-                    <input
-                      id="pairing-phone"
-                      className="pairing-input"
-                      type="tel"
-                      inputMode="numeric"
-                      placeholder={t('sessions.pairing.phonePlaceholder')}
-                      value={phoneNumber}
-                      // A composition in progress is left as typed, since rewriting it garbles what the IME commits;
-                      // it is read when the composition ends. Pasted and directly typed text is read at once.
-                      // No native maxLength: it counts the separators of a pasted "+62 812-3456-7890" and cuts it
-                      // short. A paste of more than 15 digits, or with other characters, is kept and refused below.
-                      aria-invalid={pairingPhoneInvalid || undefined}
-                      aria-describedby={pairingPhoneInvalid ? 'pairing-phone-error' : undefined}
-                      onChange={e =>
-                        setPhoneNumber(
-                          (e.nativeEvent as InputEvent).isComposing ? e.target.value : readPairingPhone(e.target.value),
-                        )
-                      }
-                      onCompositionEnd={e => setPhoneNumber(readPairingPhone(e.currentTarget.value))}
-                      onKeyDown={e =>
-                        e.key === 'Enter' &&
-                        !isComposingKey(e.nativeEvent) &&
-                        !pairingPhoneInvalid &&
-                        handleGeneratePairingCode()
-                      }
-                    />
+                    <div className="phone-input-group pairing-phone-group">
+                      <CountryCodeSelect
+                        value={countryIso}
+                        onChange={setCountryIso}
+                        disabled={requestingPairing}
+                      />
+                      <input
+                        id="pairing-phone"
+                        className="pairing-input"
+                        type="tel"
+                        inputMode="numeric"
+                        placeholder={t('sessions.pairing.phonePlaceholder')}
+                        value={phoneNumber}
+                        // A composition in progress is left as typed, since rewriting it garbles what the IME commits;
+                        // it is read when the composition ends. Pasted and directly typed text is read at once.
+                        // No native maxLength: it counts the separators of a pasted "+62 812-3456-7890" and cuts it
+                        // short. A paste of more than 15 digits, or with other characters, is kept and refused below.
+                        aria-invalid={pairingPhoneInvalid || undefined}
+                        aria-describedby={pairingPhoneInvalid ? 'pairing-phone-error' : undefined}
+                        onChange={e =>
+                          setPhoneNumber(
+                            (e.nativeEvent as InputEvent).isComposing ? e.target.value : readPairingPhone(e.target.value),
+                          )
+                        }
+                        onCompositionEnd={e => setPhoneNumber(readPairingPhone(e.currentTarget.value))}
+                        onKeyDown={e =>
+                          e.key === 'Enter' &&
+                          !isComposingKey(e.nativeEvent) &&
+                          !pairingPhoneInvalid &&
+                          handleGeneratePairingCode()
+                        }
+                      />
+                    </div>
                     {pairingPhoneInvalid && (
                       <p id="pairing-phone-error" className="input-error" role="alert">
                         {t('sessions.pairing.invalidPhone')}
@@ -1135,7 +1153,7 @@ export function Sessions() {
                     <button
                       className="btn-primary"
                       onClick={handleGeneratePairingCode}
-                      disabled={requestingPairing || !isValidPairingPhone(phoneNumber)}
+                      disabled={requestingPairing || !isValidPairingPhone(fullPairingPhone)}
                       style={{ width: '100%', justifyContent: 'center' }}
                     >
                       {requestingPairing ? (
