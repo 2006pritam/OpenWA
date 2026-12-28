@@ -29,6 +29,8 @@ import {
 } from '../utils/bulkMedia';
 import { PageHeader } from '../components/PageHeader';
 import { GroupPicker } from '../components/GroupPicker';
+import CountryCodeSelect from '../components/CountryCodeSelect';
+import { combineCountryCodeAndNumber, detectDefaultCountryIso, getDialCodeForIso } from '../utils/countryCodes';
 import { groupLabel, isGatewayRefusal, planGroupSend } from '../utils/groupSelection';
 import { normalizePhoneDigits } from '../utils/phone';
 import { sendSequentially } from '../utils/sendSequentially';
@@ -155,6 +157,7 @@ export function MessageTester() {
   const sessionsFailed = !!sessionsError && allSessions.length === 0;
   const sessions = allSessions.filter(s => s.status === 'ready');
   const [session, setSession] = useState('');
+  const [recipientCountryIso, setRecipientCountryIso] = useState<string>(() => detectDefaultCountryIso());
   const [recipient, setRecipient] = useState('');
   const [recipientType, setRecipientType] = useState<'personal' | 'group'>('personal');
   const [selectedGroups, setSelectedGroups] = useState<string[]>([]);
@@ -188,6 +191,7 @@ export function MessageTester() {
   const [locationDescription, setLocationDescription] = useState('');
   const [locationAddress, setLocationAddress] = useState('');
   const [contactName, setContactName] = useState('');
+  const [contactCountryIso, setContactCountryIso] = useState<string>(() => detectDefaultCountryIso());
   const [contactNumber, setContactNumber] = useState('');
   const [pollQuestion, setPollQuestion] = useState('');
   // WhatsApp caps polls at 2..12 options; rows are trimmed and empty ones dropped at send time.
@@ -253,6 +257,11 @@ export function MessageTester() {
   // Reset on every mount: StrictMode runs mount, unmount, mount.
   const unmountedRef = useRef(false);
   const sendGenerationRef = useRef(0);
+  const effectiveRecipient = recipient.includes('@')
+    ? recipient.trim()
+    : combineCountryCodeAndNumber(getDialCodeForIso(recipientCountryIso), recipient);
+  const effectiveContactNumber = combineCountryCodeAndNumber(getDialCodeForIso(contactCountryIso), contactNumber);
+
   const contentFingerprint = useMemo(
     () =>
       JSON.stringify([
@@ -269,7 +278,7 @@ export function MessageTester() {
         locationDescription,
         locationAddress,
         contactName,
-        contactNumber,
+        effectiveContactNumber,
         pollQuestion,
         pollOptions,
         allowMultipleAnswers,
@@ -289,7 +298,7 @@ export function MessageTester() {
       locationDescription,
       locationAddress,
       contactName,
-      contactNumber,
+      effectiveContactNumber,
       pollQuestion,
       pollOptions,
       allowMultipleAnswers,
@@ -299,8 +308,8 @@ export function MessageTester() {
     ],
   );
   const sendFingerprint = useMemo(
-    () => JSON.stringify([contentFingerprint, recipient, selectedGroups]),
-    [contentFingerprint, recipient, selectedGroups],
+    () => JSON.stringify([contentFingerprint, effectiveRecipient, selectedGroups]),
+    [contentFingerprint, effectiveRecipient, selectedGroups],
   );
   const bulkFingerprint = useMemo(
     () => JSON.stringify([contentFingerprint, bulkRecipients, bulkDelay, bulkMediaKind]),
@@ -497,8 +506,8 @@ export function MessageTester() {
     formValid =
       contactName.trim().length > 0 &&
       captionLength(contactName.trim()) <= CONTACT_NAME_MAX_LENGTH &&
-      contactNumber.trim().length > 0 &&
-      captionLength(contactNumber.trim()) <= CONTACT_NUMBER_MAX_LENGTH;
+      effectiveContactNumber.length > 0 &&
+      captionLength(effectiveContactNumber) <= CONTACT_NUMBER_MAX_LENGTH;
   } else if (messageType === 'poll') {
     formValid =
       pollQuestion.trim().length > 0 &&
@@ -533,7 +542,7 @@ export function MessageTester() {
     !formValid ||
     (messageType !== 'bulk' &&
       !recipientUnused &&
-      (recipientType === 'group' ? selectedGroups.length === 0 : !namesRecipient(recipient)));
+      (recipientType === 'group' ? selectedGroups.length === 0 : !namesRecipient(effectiveRecipient)));
 
   // Says why Send is held when a field runs past its bound, counted the way `formValid` counts it.
   const tooLongHint = (value: string, max: number) => {
@@ -614,7 +623,7 @@ export function MessageTester() {
 
   const handleSend = async () => {
     if (sendingRef.current || cancellingBatchRef.current) return;
-    const targetId = recipientType === 'group' ? (selectedGroups[0] ?? '') : recipient;
+    const targetId = recipientType === 'group' ? (selectedGroups[0] ?? '') : effectiveRecipient;
     if (!session || (messageType !== 'bulk' && !targetId && !recipientUnused)) return;
     sendingRef.current = true;
     const generation = ++sendGenerationRef.current;
@@ -765,7 +774,7 @@ export function MessageTester() {
               {
                 chatId: target,
                 contactName: contactName.trim(),
-                contactNumber: contactNumber.trim(),
+                contactNumber: effectiveContactNumber,
               },
               idempotencyKey,
             );
@@ -1079,13 +1088,20 @@ export function MessageTester() {
                 ) : (
                   <>
                     <label htmlFor="mt-13">{t('messageTester.recipientPhone')}</label>
-                    <input
-                      id="mt-13"
-                      type="tel"
-                      value={recipient}
-                      onChange={e => setRecipient(e.target.value)}
-                      placeholder="+62812345678"
-                    />
+                    <div className="phone-input-group">
+                      <CountryCodeSelect
+                        value={recipientCountryIso}
+                        onChange={setRecipientCountryIso}
+                        disabled={isGroupSending}
+                      />
+                      <input
+                        id="mt-13"
+                        type="tel"
+                        value={recipient}
+                        onChange={e => setRecipient(e.target.value)}
+                        placeholder="+62812345678"
+                      />
+                    </div>
                     <span className="hint">{t('messageTester.phoneHint')}</span>
                   </>
                 )}
@@ -1238,14 +1254,20 @@ export function MessageTester() {
                 </div>
                 <div className="form-group">
                   <label htmlFor="mt-7">{t('messageTester.contactNumber')}</label>
-                  <input
-                    id="mt-7"
-                    type="tel"
-                    value={contactNumber}
-                    onChange={e => setContactNumber(e.target.value)}
-                    placeholder="+62812345678"
-                  />
-                  {tooLongHint(contactNumber.trim(), CONTACT_NUMBER_MAX_LENGTH)}
+                  <div className="phone-input-group">
+                    <CountryCodeSelect
+                      value={contactCountryIso}
+                      onChange={setContactCountryIso}
+                    />
+                    <input
+                      id="mt-7"
+                      type="tel"
+                      value={contactNumber}
+                      onChange={e => setContactNumber(e.target.value)}
+                      placeholder="+62812345678"
+                    />
+                  </div>
+                  {tooLongHint(effectiveContactNumber, CONTACT_NUMBER_MAX_LENGTH)}
                 </div>
               </>
             )}
@@ -1323,7 +1345,7 @@ export function MessageTester() {
                     value={forwardFrom}
                     onChange={e => setForwardFrom(e.target.value)}
                     placeholder={
-                      (recipientType === 'group' ? selectedGroups[0] : recipient) ||
+                      (recipientType === 'group' ? selectedGroups[0] : effectiveRecipient) ||
                       t('messageTester.forwardFromPlaceholder')
                     }
                   />
