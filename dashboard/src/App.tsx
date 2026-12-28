@@ -37,6 +37,7 @@ const MessageTester = lazy(() => import('./pages/MessageTester').then(m => ({ de
 const NumberChecker = lazy(() => import('./pages/NumberChecker').then(m => ({ default: m.NumberChecker })));
 const Infrastructure = lazy(() => import('./pages/Infrastructure').then(m => ({ default: m.Infrastructure })));
 const Plugins = lazy(() => import('./pages/Plugins'));
+const OtpGateway = lazy(() => import('./pages/OtpGateway').then(m => ({ default: m.OtpGateway })));
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -249,6 +250,7 @@ function AppContent() {
     { path: '/templates' },
     { path: '/api-keys', adminOnly: true, unscopedOnly: true },
     { path: '/message-tester' },
+    { path: '/otp-gateway', adminOnly: true, unscopedOnly: true },
     { path: '/infrastructure', adminOnly: true, unscopedOnly: true },
     { path: '/plugins', adminOnly: true, unscopedOnly: true },
     { path: '/logs', adminOnly: true },
@@ -283,6 +285,9 @@ function AppContent() {
                 )}
                 {role === 'admin' && canAccessPage('/logs') && <Route path="logs" element={<Logs />} />}
                 {canAccessPage('/message-tester') && <Route path="message-tester" element={<MessageTester />} />}
+                {role === 'admin' && !scoped && canAccessPage('/otp-gateway') && (
+                  <Route path="otp-gateway" element={<OtpGateway />} />
+                )}
                 {role === 'admin' && !scoped && canAccessPage('/infrastructure') && (
                   <Route path="infrastructure" element={<Infrastructure />} />
                 )}

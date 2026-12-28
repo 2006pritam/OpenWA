@@ -25,6 +25,7 @@ import {
   PanelRightOpen,
   Languages,
   UserCheck,
+  ShieldCheck,
 } from 'lucide-react';
 import { useTheme } from '../hooks/useTheme';
 import { useRole, type UserRole } from '../hooks/useRole';
@@ -49,6 +50,7 @@ const allNavItems = [
   { to: '/templates', icon: ClipboardList, key: 'templates' as const, adminOnly: false },
   { to: '/api-keys', icon: Key, key: 'apiKeys' as const, adminOnly: true, unscopedOnly: true },
   { to: '/message-tester', icon: Send, key: 'messageTester' as const, adminOnly: false },
+  { to: '/otp-gateway', icon: ShieldCheck, key: 'otpGateway' as const, label: 'OTP Gateway', adminOnly: true, unscopedOnly: true },
   // Backend /infra/* is ADMIN-only; hide the nav item from non-admins (UX + defense-in-depth).
   { to: '/infrastructure', icon: Server, key: 'infrastructure' as const, adminOnly: true, unscopedOnly: true },
   { to: '/plugins', icon: Puzzle, key: 'plugins' as const, adminOnly: true, unscopedOnly: true },
@@ -303,8 +305,9 @@ export function Layout({ onLogout, userRole }: LayoutProps) {
         </div>
 
         <nav className="sidebar-nav">
-          {navItems.map(({ to, icon: Icon, key }) => {
-            const label = t(`nav.${key}`);
+          {navItems.map(item => {
+            const { to, icon: Icon, key } = item;
+            const label = 'label' in item && item.label ? item.label : t(`nav.${key}`);
             return (
               <NavLink
                 key={to}
