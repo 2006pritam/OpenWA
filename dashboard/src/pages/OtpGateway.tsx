@@ -335,7 +335,7 @@ export function OtpGateway() {
         title="OTP Gateway"
         subtitle="Self-hosted WhatsApp OTP apps, isolated /api/v1/apps/:slug endpoints, SHA-256 keys, and live message designer"
         actions={
-          <div style={{ display: 'flex', gap: '0.5rem' }}>
+          <div className="otp-header-actions">
             <button type="button" className="otp-btn" onClick={() => void loadOverview(true)} disabled={refreshing}>
               <RefreshCw size={15} className={refreshing ? 'animate-spin' : ''} />
               Refresh
@@ -616,10 +616,19 @@ export function OtpGateway() {
                       <span>Sender: {pinnedSession ? pinnedSession.name : 'Auto-Rotate (Ready Sessions)'}</span>
                       <span>Keys: {app.apiKeys.length}</span>
                     </div>
-                    <div className="otp-app-meta">
-                      <span>Sent: {app.stats.sent}</span>
-                      <span>Verified: {app.stats.verified}</span>
-                      <span>Failed: {app.stats.failed}</span>
+                    <div className="otp-app-stats-bar">
+                      <div className="otp-app-stat-pill">
+                        <span>Sent</span>
+                        <strong>{app.stats.sent}</strong>
+                      </div>
+                      <div className="otp-app-stat-pill">
+                        <span>Verified</span>
+                        <strong>{app.stats.verified}</strong>
+                      </div>
+                      <div className="otp-app-stat-pill">
+                        <span>Failed</span>
+                        <strong>{app.stats.failed}</strong>
+                      </div>
                     </div>
                     <div className="otp-app-actions">
                       <button type="button" className="otp-btn" onClick={() => openEditModal(app)}>
@@ -743,19 +752,13 @@ export function OtpGateway() {
         <div className="otp-card">
           <div className="otp-card-header" style={{ flexWrap: 'wrap' }}>
             <h3>Integration Snippets</h3>
-            <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'center' }}>
+            <div className="otp-docs-toolbar">
               {apps.length > 0 && (
                 <select
+                  className="otp-doc-select"
                   aria-label="Select OTP app for docs"
                   value={docSlug}
                   onChange={e => setDocSlug(e.target.value)}
-                  style={{
-                    padding: '0.4rem 0.65rem',
-                    borderRadius: '8px',
-                    border: '1px solid var(--border-color)',
-                    background: 'var(--bg-secondary)',
-                    color: 'var(--text-primary)',
-                  }}
                 >
                   {apps.map(a => (
                     <option key={a.id} value={a.slug}>
@@ -819,6 +822,7 @@ export function OtpGateway() {
       {editorOpen && (
         <Modal
           open
+          className="install-modal"
           onClose={() => !savingApp && setEditorOpen(false)}
           title={editingApp ? `Edit OTP App — ${editingApp.name}` : 'Create OTP App'}
           closeLabel="Close"
@@ -959,6 +963,7 @@ export function OtpGateway() {
       {keysApp && (
         <Modal
           open
+          className="install-modal"
           onClose={() => !keyBusy && setKeysAppId(null)}
           title={`API Keys — ${keysApp.name}`}
           closeLabel="Close"
@@ -979,20 +984,13 @@ export function OtpGateway() {
           }
         >
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
-            <div style={{ display: 'flex', gap: '0.5rem' }}>
+            <div className="otp-key-add-row">
               <input
                 type="text"
+                className="otp-key-input"
                 value={newKeyName}
                 onChange={e => setNewKeyName(e.target.value)}
                 placeholder="New key label (e.g. Production Backend)"
-                style={{
-                  flex: 1,
-                  padding: '0.5rem 0.7rem',
-                  borderRadius: '8px',
-                  border: '1px solid var(--border-color)',
-                  background: 'var(--bg-secondary)',
-                  color: 'var(--text-primary)',
-                }}
               />
               <button
                 type="button"
