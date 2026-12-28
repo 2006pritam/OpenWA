@@ -61,6 +61,7 @@
     "toggleTo": "{{value}} moduna geç"
   },
   "nav": {
+    "otp": "OTP",
     "dashboard": "Kontrol Paneli",
     "sessions": "Oturumlar",
     "chats": "Sohbetler",

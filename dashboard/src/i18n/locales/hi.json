@@ -61,6 +61,7 @@
     "toggleTo": "{{value}} पर स्विच करें"
   },
   "nav": {
+    "otp": "OTP",
     "dashboard": "डैशबोर्ड",
     "sessions": "सत्र (Sessions)",
     "chats": "चैट्स",

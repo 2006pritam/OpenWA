@@ -69,6 +69,7 @@
     "toggleTo": "التبديل إلى {{value}}"
   },
   "nav": {
+    "otp": "OTP",
     "dashboard": "لوحة التحكم",
     "sessions": "الجلسات",
     "chats": "المحادثات",

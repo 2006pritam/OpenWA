@@ -16,7 +16,7 @@ pre{white-space:pre-wrap;word-break:break-all;background:var(--bg);padding:10px;
 #msg{position:sticky;bottom:8px;background:#14231b;color:#fff;padding:10px 14px;border-radius:8px}[hidden]{display:none}
 a{color:inherit}
 </style></head><body><main>
-<h1>OTP console</h1><p><a href="/">Back to the OpenWA dashboard</a></p>
+<h1>OTP console</h1><p id="back"><a href="/">Back to the OpenWA dashboard</a></p>
 <section id="login"><h2>Sign in</h2><label>OpenWA API key<input id="adminKey" type="password" autocomplete="off"></label><button id="signIn">Sign in</button></section>
 <div id="app" hidden>
 <section id="keyBox" hidden><h2>New app key</h2><p>Copy it now. It is shown only once.</p><pre id="newKey"></pre></section>
@@ -38,14 +38,14 @@ a{color:inherit}
 </div><p id="msg" hidden></p></main>
 <script>
 const $ = (id) => document.getElementById(id);
-let key = '', data = null, editing = '';
+let key = '', data = null, editing = '', quiet = true;
 try { key = sessionStorage.getItem('otpKey') || ''; } catch {}
 const el = (tag, text, cls) => { const e = document.createElement(tag); e.textContent = text; if (cls) e.className = cls; return e; };
 const say = (t) => { $('msg').textContent = t; $('msg').hidden = false; clearTimeout(say.t); say.t = setTimeout(() => ($('msg').hidden = true), 5000); };
 async function api(path, method = 'GET', body) {
-  const res = await fetch('/otp/admin/' + path, { method, headers: { 'x-admin-key': key, 'Content-Type': 'application/json' }, body: body && JSON.stringify(body) });
+  const res = await fetch('/otp/admin/' + path, { method, headers: { ...(key && { 'x-admin-key': key }), 'X-Requested-With': 'OpenWA-Dashboard', 'Content-Type': 'application/json' }, body: body && JSON.stringify(body) });
   const out = await res.json().catch(() => ({ error: 'Server error ' + res.status }));
-  if (!res.ok) { say(out.error + (out.attemptsLeft !== undefined ? ' Attempts left: ' + out.attemptsLeft : '')); throw new Error(out.error); }
+  if (!res.ok) { if (!quiet) say(out.error + (out.attemptsLeft !== undefined ? ' Attempts left: ' + out.attemptsLeft : '')); throw new Error(out.error); }
   return out;
 }
 function preview() {
@@ -77,7 +77,7 @@ async function load() {
   }
   $('logs').replaceChildren(...data.logs.map((l) => el('div', new Date(l.at).toLocaleString() + '  ' + (l.app || 'deleted app') + '  ' + l.phone + '  ' + l.event)));
 }
-$('signIn').onclick = async () => { key = $('adminKey').value.trim(); try { await load(); reset(); try { sessionStorage.setItem('otpKey', key); } catch {} } catch {} };
+$('signIn').onclick = async () => { quiet = false; key = $('adminKey').value.trim(); try { await load(); reset(); try { sessionStorage.setItem('otpKey', key); } catch {} } catch {} };
 $('save').onclick = async () => {
   const body = Object.fromEntries(['name', 'template', 'digits', 'ttl', 'cooldown', 'hourly'].map((f) => [f, $(f).value]));
   try { const r = await api(editing ? 'apps/' + editing : 'apps', 'POST', body); await load(); reset(); if (r.key) showKey(r.key); else say('Saved.'); } catch {}
@@ -92,5 +92,7 @@ for (const [id, action, done] of [['send', 'test-send', 'Code sent.'], ['verify'
 for (const f of ['name', 'template', 'digits', 'ttl']) $(f).addEventListener('input', preview);
 $('docs').textContent = ['send-otp  {"phone":"919876543210"}', 'verify-otp  {"phone":"919876543210","otp":"123456"}'].map((l) => {
   const [p, b] = l.split('  '); return "curl -X POST " + location.origin + "/api/v1/" + p + " \\\\\\n  -H 'x-api-key: YOUR_APP_KEY' -H 'Content-Type: application/json' \\\\\\n  -d '" + b + "'"; }).join('\\n\\n');
-if (key) load().then(reset).catch(() => {});
+if (window.self !== window.top) { $('back').hidden = true; document.querySelector('h1').hidden = true; }
+// Signed in to the dashboard already? Then no second sign-in is needed.
+load().then(reset).catch(() => {}).finally(() => (quiet = false));
 </script></body></html>`;

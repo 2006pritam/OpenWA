@@ -63,6 +63,7 @@
     "toggleTo": "Passer à {{value}}"
   },
   "nav": {
+    "otp": "OTP",
     "dashboard": "Tableau de bord",
     "sessions": "Sessions",
     "chats": "Discussions",

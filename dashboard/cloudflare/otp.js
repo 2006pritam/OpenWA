@@ -182,11 +182,23 @@ async function createKey(db, appId) {
   return key;
 }
 
+// Accepts the OpenWA API key, or the dashboard's signed-in admin session.
+async function isAdmin(request, env) {
+  const given = request.headers.get('x-admin-key');
+  if (given) return (await sha256(given)) === (await sha256(env.OPENWA_API_KEY));
+  const session = (request.headers.get('cookie') || '').match(/(?:^|;\s*)openwa_session=([^;]+)/);
+  // The custom header cannot be sent cross-site without a preflight, which this service never grants.
+  if (!session || request.headers.get('x-requested-with') !== 'OpenWA-Dashboard') return false;
+  const res = await fetch(env.BACKEND_URL + '/api/auth/session', {
+    headers: { Cookie: 'openwa_session=' + session[1], 'X-Requested-With': 'OpenWA-Dashboard' },
+  });
+  if (!res.ok) return false;
+  const info = await res.json();
+  return info.role === 'admin' && !info.scoped;
+}
+
 async function admin(request, env, db, path, body) {
-  const given = request.headers.get('x-admin-key') || '';
-  if (!env.OPENWA_API_KEY || (await sha256(given)) !== (await sha256(env.OPENWA_API_KEY))) {
-    return fail(401, 'Wrong admin key.');
-  }
+  if (!(await isAdmin(request, env))) return fail(401, 'Sign in as an admin.');
   const method = request.method;
   const [resource, id, sub] = path.split('/');
 
@@ -254,7 +266,7 @@ export async function handleOtp(request, env) {
   const { pathname } = new URL(request.url);
   if (pathname === '/otp' && request.method === 'GET') {
     return new Response(PAGE, {
-      headers: { 'Content-Type': 'text/html; charset=utf-8', 'X-Frame-Options': 'DENY', 'Cache-Control': 'no-store' },
+      headers: { 'Content-Type': 'text/html; charset=utf-8', 'X-Frame-Options': 'SAMEORIGIN', 'Cache-Control': 'no-store' },
     });
   }
   const db = env.OTP_DB;

@@ -61,6 +61,7 @@
     "toggleTo": "Zu {{value}} wechseln"
   },
   "nav": {
+    "otp": "OTP",
     "dashboard": "Dashboard",
     "sessions": "Sitzungen",
     "chats": "Chats",

@@ -61,6 +61,7 @@
     "toggleTo": "Ganti ke {{value}}"
   },
   "nav": {
+    "otp": "OTP",
     "dashboard": "Dasbor",
     "sessions": "Sesi",
     "chats": "Obrolan",

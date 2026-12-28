@@ -61,6 +61,7 @@
     "toggleTo": "切換到{{value}}"
   },
   "nav": {
+    "otp": "OTP",
     "dashboard": "控制面板",
     "sessions": "工作階段",
     "chats": "聊天",

@@ -31,6 +31,7 @@ const Sessions = lazy(() => import('./pages/Sessions').then(m => ({ default: m.S
 const Chats = lazy(() => import('./pages/Chats').then(m => ({ default: m.Chats })));
 const Webhooks = lazy(() => import('./pages/Webhooks').then(m => ({ default: m.Webhooks })));
 const Templates = lazy(() => import('./pages/Templates').then(m => ({ default: m.Templates })));
+const OtpCodes = lazy(() => import('./pages/OtpCodes').then(m => ({ default: m.OtpCodes })));
 const Logs = lazy(() => import('./pages/Logs').then(m => ({ default: m.Logs })));
 const ApiKeys = lazy(() => import('./pages/ApiKeys').then(m => ({ default: m.ApiKeys })));
 const MessageTester = lazy(() => import('./pages/MessageTester').then(m => ({ default: m.MessageTester })));
@@ -282,6 +283,7 @@ function AppContent() {
                   <Route path="api-keys" element={<ApiKeys />} />
                 )}
                 {role === 'admin' && canAccessPage('/logs') && <Route path="logs" element={<Logs />} />}
+                {role === 'admin' && canAccessPage('/otp-codes') && <Route path="otp-codes" element={<OtpCodes />} />}
                 {canAccessPage('/message-tester') && <Route path="message-tester" element={<MessageTester />} />}
                 {role === 'admin' && !scoped && canAccessPage('/infrastructure') && (
                   <Route path="infrastructure" element={<Infrastructure />} />

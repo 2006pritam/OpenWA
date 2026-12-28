@@ -65,6 +65,7 @@
     "toggleTo": "עבור ל{{value}}"
   },
   "nav": {
+    "otp": "OTP",
     "dashboard": "דאשבורד",
     "sessions": "Sessions",
     "chats": "שיחות",
