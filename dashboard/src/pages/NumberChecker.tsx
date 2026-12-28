@@ -28,6 +28,8 @@ import { batchStopMessage, useNumberCheck, type CheckResultItem } from '../hooks
 import { escapeCsvCell } from '../utils/csv';
 import { checkedNumber } from '../utils/formatPhone';
 import { normalizePhoneDigits, normalizePhoneText } from '../utils/phone';
+import CountryCodeSelect, { getCountryCodeLabels } from '../components/CountryCodeSelect';
+import { combineCountryCodeAndNumber, detectDefaultCountryIso, getDialCodeForIso } from '../utils/countryCodes';
 import { keepsSameKey } from '../utils/authLifecycle';
 import { isComposingKey } from '../utils/composition';
 import { onTabListKeyDown } from '../utils/tabKeys';
@@ -45,7 +47,8 @@ const PHONE_MAX_DIGITS = 15;
 const timeOfDay = (iso: string) => new Date(iso).toLocaleTimeString();
 
 export function NumberChecker() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const countryCodeLabels = getCountryCodeLabels(i18n.resolvedLanguage || i18n.language);
   useDocumentTitle(t('nav.numberChecker'));
   const navigate = useNavigate();
   const toast = useToast();
@@ -100,39 +103,50 @@ export function NumberChecker() {
   }, [shownSession]);
   const [batchFilter, setBatchFilter] = useState<'all' | 'registered' | 'unregistered' | 'failed'>('all');
 
-  // Opt-in: the +91 rewrite would turn any other country's 10-digit or 0-prefixed number into an Indian one.
-  const [autoPrefix91, setAutoPrefix91] = useState(false);
+  const [countryIso, setCountryIso] = useState<string>(() => detectDefaultCountryIso());
+  const selectedDialCode = getDialCodeForIso(countryIso);
+  // Batch auto-prefix opt-in: applies the selected country code to 10-digit local numbers in batch lists.
+  const [autoPrefixBatch, setAutoPrefixBatch] = useState(false);
 
-  // Format and clean phone number based on digit rules
+  // Format and clean a single phone number using the selected country code (bypassed when '+' or '00' is typed).
+  const formatSingleNumber = useCallback(
+    (typed: string) => combineCountryCodeAndNumber(selectedDialCode, typed),
+    [selectedDialCode],
+  );
+
+  // Format and clean a batch phone number based on digit rules and the selected country code.
   const formatNumberForCheck = useCallback(
-    (typed: string, applyPrefix = autoPrefix91) => {
+    (typed: string, applyPrefix = autoPrefixBatch) => {
       const raw = normalizePhoneText(typed);
       let digits = raw.replace(/[^0-9]/g, '');
       const isInternational = raw.trim().startsWith('+') || digits.startsWith('00');
       // 1. If international dial exit code 00 is present (e.g. 009196...), strip '00'
       digits = normalizePhoneDigits(digits);
-      // 2. If user entered +91 with domestic trunk 0 (e.g. +91 096... -> 13 digits), strip trunk 0
-      if (applyPrefix && digits.length === 13 && digits.startsWith('910')) {
-        digits = '91' + digits.substring(3);
+      if (applyPrefix && selectedDialCode) {
+        // 2. If user entered country code + domestic trunk 0 (e.g. +91 096...), strip trunk 0
+        const withTrunk = `${selectedDialCode}0`;
+        if (digits.startsWith(withTrunk) && digits.length === selectedDialCode.length + 11) {
+          digits = selectedDialCode + digits.substring(withTrunk.length);
+        }
+        // 3. If domestic 11 digits starting with 0 (e.g. 096xxxxxxxx), strip leading 0
+        if (!isInternational && digits.length === 11 && digits.startsWith('0')) {
+          digits = digits.substring(1);
+        }
+        // 4. If exactly 10 digits and autoPrefix is enabled: prepend selected country code
+        if (!isInternational && digits.length === 10) {
+          return selectedDialCode + digits;
+        }
       }
-      // 3. If domestic 11 digits starting with 0 (e.g. 096xxxxxxxx), strip leading 0
-      if (applyPrefix && !isInternational && digits.length === 11 && digits.startsWith('0')) {
-        digits = digits.substring(1);
-      }
-      // 4. If exactly 10 digits and autoPrefix is true: impose India country code (+91)
-      if (applyPrefix && !isInternational && digits.length === 10) {
-        return '91' + digits;
-      }
-      // 5. If 12 digits (already has country code, e.g. 91xxxxxxxxxx) or any other format: keep as-is
+      // 5. Otherwise keep as-is
       return digits;
     },
-    [autoPrefix91],
+    [autoPrefixBatch, selectedDialCode],
   );
 
   // Preview formatted single number
   const singleFormattedNumber = useMemo(() => {
-    return formatNumberForCheck(phoneNumber);
-  }, [phoneNumber, formatNumberForCheck]);
+    return formatSingleNumber(phoneNumber);
+  }, [phoneNumber, formatSingleNumber]);
   const singleTypedDigits = normalizePhoneText(phoneNumber).replace(/[^0-9]/g, '');
   const singleTooLong = singleFormattedNumber.length > PHONE_MAX_DIGITS;
 
@@ -151,8 +165,8 @@ export function NumberChecker() {
     const uniqueFormatted = new Set<string>();
 
     for (const raw of lines) {
-      // Measured after the 00 strip and the +91 rewrite, so a 00-prefixed full-length number is still one number.
-      const formatted = formatNumberForCheck(raw, autoPrefix91);
+      // Measured after the 00 strip and optional country-code prefix, so a 00-prefixed full-length number is still one number.
+      const formatted = formatNumberForCheck(raw, autoPrefixBatch);
       if (formatted.length > PHONE_MAX_DIGITS) {
         tooLongCount++;
         continue;
@@ -160,8 +174,13 @@ export function NumberChecker() {
       let d = raw.replace(/[^0-9]/g, '');
       const isInternational = raw.startsWith('+') || d.startsWith('00');
       d = normalizePhoneDigits(d);
-      if (autoPrefix91 && d.length === 13 && d.startsWith('910')) d = '91' + d.substring(3);
-      if (autoPrefix91 && !isInternational && d.length === 11 && d.startsWith('0')) d = d.substring(1);
+      const withTrunk = `${selectedDialCode}0`;
+      if (autoPrefixBatch && selectedDialCode && d.startsWith(withTrunk) && d.length === selectedDialCode.length + 11) {
+        d = selectedDialCode + d.substring(withTrunk.length);
+      }
+      if (autoPrefixBatch && selectedDialCode && !isInternational && d.length === 11 && d.startsWith('0')) {
+        d = d.substring(1);
+      }
 
       if (!isInternational && d.length === 10) {
         tenDigitsCount++;
@@ -184,13 +203,13 @@ export function NumberChecker() {
       tooLongCount,
       list: Array.from(uniqueFormatted),
     };
-  }, [batchInput, autoPrefix91, formatNumberForCheck]);
+  }, [batchInput, autoPrefixBatch, selectedDialCode, formatNumberForCheck]);
   const batchOverLimit = batchParsedStats.uniqueCount > NUMBER_CHECK_BATCH_MAX;
 
   // Perform single check
   const handleSingleCheck = async () => {
     if (!canWrite || checkingSingleRef.current || isCheckingSingle) return;
-    const formatted = formatNumberForCheck(phoneNumber);
+    const formatted = formatSingleNumber(phoneNumber);
     if (!formatted) {
       toast.error(t('numberChecker.toast.enterNumber'));
       return;
@@ -408,6 +427,11 @@ export function NumberChecker() {
                   {t('numberChecker.single.phoneLabel')}
                 </label>
                 <div className="nc-input-row">
+                  <CountryCodeSelect
+                    value={countryIso}
+                    onChange={setCountryIso}
+                    disabled={isCheckingSingle}
+                  />
                   <input
                     ref={singlePhoneRef}
                     id="nc-single-phone"
@@ -438,38 +462,17 @@ export function NumberChecker() {
                   </button>
                 </div>
 
-                <label className="nc-checkbox-group">
-                  <input
-                    type="checkbox"
-                    className="nc-checkbox"
-                    checked={autoPrefix91}
-                    onChange={e => setAutoPrefix91(e.target.checked)}
-                    disabled={isCheckingSingle}
-                  />
-                  <span className="nc-checkbox-label">
-                    <Trans i18nKey="numberChecker.single.autoPrefix" components={{ strong: <strong /> }} />
-                  </span>
-                </label>
-
                 {phoneNumber.trim() && singleTooLong && (
                   <span className="nc-batch-limit" role="status">
                     {t('numberChecker.single.tooLong', { max: PHONE_MAX_DIGITS })}
                   </span>
                 )}
-                {phoneNumber.trim() && !singleTooLong && (
+                {phoneNumber.trim() && !singleTooLong && singleFormattedNumber && (
                   <div className="nc-format-preview">
-                    {singleTypedDigits.length === 10 && singleFormattedNumber === '91' + singleTypedDigits ? (
+                    {selectedDialCode && singleFormattedNumber !== singleTypedDigits ? (
                       <span className="nc-format-pill highlight">
                         <Trans
                           i18nKey="numberChecker.preview.prefixed"
-                          values={{ number: singleFormattedNumber }}
-                          components={{ strong: <strong dir="ltr" /> }}
-                        />
-                      </span>
-                    ) : singleFormattedNumber.length === 12 && singleFormattedNumber === singleTypedDigits ? (
-                      <span className="nc-format-pill">
-                        <Trans
-                          i18nKey="numberChecker.preview.kept"
                           values={{ number: singleFormattedNumber }}
                           components={{ strong: <strong dir="ltr" /> }}
                         />
@@ -486,7 +489,7 @@ export function NumberChecker() {
                   </div>
                 )}
                 <span className="nc-hint">
-                  {autoPrefix91 ? t('numberChecker.prefixHint.single') : t('numberChecker.prefixHint.off')}
+                  {selectedDialCode ? t('numberChecker.prefixHint.single') : t('numberChecker.prefixHint.off')}
                 </span>
               </div>
 
@@ -707,20 +710,32 @@ export function NumberChecker() {
 
               <div className="nc-form-group">
                 <label className="nc-label">{t('numberChecker.bulk.countryRule')}</label>
-                <label className="nc-checkbox-group" style={{ marginTop: 0 }}>
-                  <input
-                    type="checkbox"
-                    className="nc-checkbox"
-                    checked={autoPrefix91}
-                    onChange={e => setAutoPrefix91(e.target.checked)}
+                <div className="nc-country-rule-row">
+                  <CountryCodeSelect
+                    value={countryIso}
+                    onChange={setCountryIso}
                     disabled={isCheckingBatch}
+                    compact
                   />
-                  <span className="nc-checkbox-label">
-                    <Trans i18nKey="numberChecker.bulk.autoPrefix" components={{ strong: <strong /> }} />
-                  </span>
-                </label>
+                  <label className="nc-checkbox-group" style={{ marginTop: 0 }}>
+                    <input
+                      type="checkbox"
+                      className="nc-checkbox"
+                      checked={autoPrefixBatch && Boolean(selectedDialCode)}
+                      onChange={e => setAutoPrefixBatch(e.target.checked)}
+                      disabled={isCheckingBatch || !selectedDialCode}
+                    />
+                    <span className="nc-checkbox-label">
+                      {selectedDialCode
+                        ? countryCodeLabels.autoPrefix(selectedDialCode)
+                        : countryCodeLabels.none}
+                    </span>
+                  </label>
+                </div>
                 <span className="nc-hint">
-                  {autoPrefix91 ? t('numberChecker.prefixHint.bulk') : t('numberChecker.prefixHint.off')}
+                  {autoPrefixBatch && selectedDialCode
+                    ? t('numberChecker.prefixHint.bulk')
+                    : t('numberChecker.prefixHint.off')}
                 </span>
               </div>
             </div>
@@ -749,7 +764,7 @@ export function NumberChecker() {
                         components={{ strong: <strong /> }}
                       />
                     </span>
-                    {autoPrefix91 && (
+                    {autoPrefixBatch && selectedDialCode && (
                       <span className="nc-badge-sub">
                         {batchParsedStats.twelveDigitsCount > 0
                           ? t('numberChecker.bulk.tenDigitAddedPreserved', {
