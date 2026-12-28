@@ -8,6 +8,8 @@ import { useDeniedPermissions } from '../../hooks/useRole';
 import { useToast } from '../../hooks/useToast';
 import ChatAvatar from './ChatAvatar';
 import { normalizePhoneDigits, normalizePhoneText, phoneQueryDigits } from '../../utils/phone';
+import CountryCodeSelect from '../CountryCodeSelect';
+import { combineCountryCodeAndNumber, detectDefaultCountryIso, getDialCodeForIso } from '../../utils/countryCodes';
 import { isComposingKey } from '../../utils/composition';
 import { isUncertainSendOutcome, mintIdempotencyKey, shouldRetainRetryKey } from '../../utils/composerSend';
 
@@ -42,9 +44,13 @@ const GROUP_NAME_MAX_LENGTH = 100;
  * a national "0170…" would silently reach a different country; only "+49…", "0049…" or bare
  * international digits are taken. 7-15 digits covers E.164.
  */
-const toInternationalDigits = (input: string): string | null => {
+const toInternationalDigits = (input: string, dialCode: string): string | null => {
   const trimmed = input.trim();
   if (!trimmed || /[a-z]/i.test(trimmed)) return null;
+  if (dialCode) {
+    const digits = combineCountryCodeAndNumber(dialCode, trimmed);
+    return digits.length >= 7 && digits.length <= 15 ? digits : null;
+  }
   let digits = normalizePhoneText(trimmed).replace(/\D/g, '');
   if (!digits.startsWith('00') && !trimmed.startsWith('+') && digits.startsWith('0')) return null;
   digits = normalizePhoneDigits(digits);
@@ -79,6 +85,7 @@ function NewChatPanel({ sessionId, onOpenChat, findListedChat, onClose }: NewCha
   const canReadContacts = !useDeniedPermissions().includes('contacts:read');
 
   const [mode, setMode] = useState<Mode>('chat');
+  const [countryIso, setCountryIso] = useState<string>(() => detectDefaultCountryIso());
   const [query, setQuery] = useState('');
   const [checking, setChecking] = useState(false);
   const [groupName, setGroupName] = useState('');
@@ -131,7 +138,7 @@ function NewChatPanel({ sessionId, onOpenChat, findListedChat, onClose }: NewCha
       )
     : contacts;
 
-  const typedNumber = toInternationalDigits(query);
+  const typedNumber = toInternationalDigits(query, getDialCodeForIso(countryIso));
   // Placed in sentences (the start and add buttons, the not-registered toast), so it goes in as an isolate.
   const typedNumberLabel = typedNumber ? isolateNumber(formatPhoneForDisplay(typedNumber) ?? `+${typedNumber}`) : '';
   const showNumberHint =
@@ -291,38 +298,46 @@ function NewChatPanel({ sessionId, onOpenChat, findListedChat, onClose }: NewCha
         </div>
       )}
 
-      <div className="chat-search-input new-chat-search">
-        <Search size={18} />
-        <input
-          ref={searchRef}
-          type="text"
-          placeholder={isGroupMode ? t('chats.newGroup.participantsPlaceholder') : t('chats.newChat.searchPlaceholder')}
-          aria-label={isGroupMode ? t('chats.newGroup.participantsPlaceholder') : t('chats.newChat.searchPlaceholder')}
-          value={query}
-          onChange={e => setQuery(e.target.value)}
-          onKeyDown={e => {
-            if (e.key === 'Enter' && !isComposingKey(e.nativeEvent) && typedNumber && !busy) {
-              e.preventDefault();
-              submitTypedNumber();
-            }
-          }}
-          autoFocus={!isGroupMode}
+      <div className="new-chat-search-row">
+        <CountryCodeSelect
+          value={countryIso}
+          onChange={setCountryIso}
+          disabled={busy}
+          compact
         />
-        {query && (
-          <button
-            type="button"
-            className="search-clear"
-            onClick={() => {
-              setQuery('');
-              // The button leaves the page with the text, and focus would go with it.
-              searchRef.current?.focus();
+        <div className="chat-search-input new-chat-search">
+          <Search size={18} />
+          <input
+            ref={searchRef}
+            type="text"
+            placeholder={isGroupMode ? t('chats.newGroup.participantsPlaceholder') : t('chats.newChat.searchPlaceholder')}
+            aria-label={isGroupMode ? t('chats.newGroup.participantsPlaceholder') : t('chats.newChat.searchPlaceholder')}
+            value={query}
+            onChange={e => setQuery(e.target.value)}
+            onKeyDown={e => {
+              if (e.key === 'Enter' && !isComposingKey(e.nativeEvent) && typedNumber && !busy) {
+                e.preventDefault();
+                submitTypedNumber();
+              }
             }}
-            aria-label={t('chats.clearSearch')}
-            title={t('chats.clearSearch')}
-          >
-            <X size={16} />
-          </button>
-        )}
+            autoFocus={!isGroupMode}
+          />
+          {query && (
+            <button
+              type="button"
+              className="search-clear"
+              onClick={() => {
+                setQuery('');
+                // The button leaves the page with the text, and focus would go with it.
+                searchRef.current?.focus();
+              }}
+              aria-label={t('chats.clearSearch')}
+              title={t('chats.clearSearch')}
+            >
+              <X size={16} />
+            </button>
+          )}
+        </div>
       </div>
       {showNumberHint && <p className="new-chat-hint">{t('chats.newChat.numberHint')}</p>}
 

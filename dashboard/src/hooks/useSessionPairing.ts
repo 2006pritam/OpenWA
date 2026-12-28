@@ -3,6 +3,8 @@ import type { RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import { sessionApi, type Session } from '../services/api';
 import { isValidPairingPhone } from '../utils/sessionForm';
+import { combineCountryCodeAndNumber, detectDefaultCountryIso, getDialCodeForIso } from '../utils/countryCodes';
+import { normalizePhoneText } from '../utils/phone';
 
 const isRefusal = (error: unknown) => (error as { status?: number } | null)?.status === 403;
 
@@ -23,10 +25,13 @@ export interface UseSessionPairingArgs {
 export interface SessionPairing {
   qrData: QrData | null;
   pairingMode: boolean;
+  countryIso: string;
   phoneNumber: string;
+  fullPairingPhone: string;
   pairingCode: string | null;
   requestingPairing: boolean;
   pairingError: string | null;
+  setCountryIso: (iso: string) => void;
   setPhoneNumber: (value: string) => void;
   selectPairingTab: (mode: boolean) => void;
   handleChangeNumber: () => void;
@@ -60,7 +65,13 @@ export function useSessionPairing({ sessionsRef, reloadSessions, onQrRefused }: 
     setQrData(resolved);
   }, []);
   const [pairingMode, setPairingMode] = useState(false);
+  const [countryIso, setCountryIso] = useState<string>(() => detectDefaultCountryIso());
   const [phoneNumber, setPhoneNumber] = useState('');
+  const dialCode = getDialCodeForIso(countryIso);
+  const normalizedRawPhone = normalizePhoneText(phoneNumber).trim();
+  const fullPairingPhone = /^[\s(]*\+?[\d\s().-]*$/.test(normalizedRawPhone)
+    ? combineCountryCodeAndNumber(dialCode, phoneNumber)
+    : phoneNumber.trim();
   const [pairingCode, setPairingCode] = useState<string | null>(null);
   const [requestingPairing, setRequestingPairing] = useState(false);
   const requestingPairingGenRef = useRef<number | null>(null);
@@ -221,7 +232,7 @@ export function useSessionPairing({ sessionsRef, reloadSessions, onQrRefused }: 
     const gen = pairingGen.current;
     if (requestingPairing || requestingPairingGenRef.current === gen) return;
     if (!qrData || !phoneNumber.trim()) return;
-    if (!isValidPairingPhone(phoneNumber)) {
+    if (!isValidPairingPhone(fullPairingPhone)) {
       setPairingError(t('sessions.pairing.invalidPhone'));
       return;
     }
@@ -229,7 +240,7 @@ export function useSessionPairing({ sessionsRef, reloadSessions, onQrRefused }: 
     try {
       setRequestingPairing(true);
       setPairingError(null);
-      const res = await sessionApi.requestPairingCode(qrData.sessionId, phoneNumber.trim());
+      const res = await sessionApi.requestPairingCode(qrData.sessionId, fullPairingPhone);
       if (gen === pairingGen.current) setPairingCode(res.pairingCode);
     } catch (err) {
       if (gen === pairingGen.current) setPairingError(err instanceof Error ? err.message : t('common.errorGeneric'));
@@ -341,10 +352,13 @@ export function useSessionPairing({ sessionsRef, reloadSessions, onQrRefused }: 
   return {
     qrData,
     pairingMode,
+    countryIso,
     phoneNumber,
+    fullPairingPhone,
     pairingCode,
     requestingPairing,
     pairingError,
+    setCountryIso,
     setPhoneNumber,
     selectPairingTab,
     handleChangeNumber,
