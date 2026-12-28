@@ -17,7 +17,8 @@ import { useDeniedPermissions, useRole } from '../../hooks/useRole';
 import { useToast } from '../../hooks/useToast';
 import { formatPhoneForDisplay, isolateNumber } from '../../utils/formatPhone';
 import { MEDIA_UPLOAD_MAX_BYTES } from '../../utils/mediaUpload';
-import { normalizePhoneDigits } from '../../utils/phone';
+import CountryCodeSelect from '../CountryCodeSelect';
+import { combineCountryCodeAndNumber, detectDefaultCountryIso, getDialCodeForIso } from '../../utils/countryCodes';
 import { onTabListKeyDown } from '../../utils/tabKeys';
 import ChatAvatar from './ChatAvatar';
 
@@ -178,10 +179,11 @@ function GroupInfoDialog({ session, group, onClose, onRenamed }: GroupInfoDialog
   };
 
   const [confirmRemoveId, setConfirmRemoveId] = useState<string | null>(null);
+  const [memberCountryIso, setMemberCountryIso] = useState<string>(() => detectDefaultCountryIso());
   const [newMember, setNewMember] = useState('');
   // The gateway takes ASCII digits, whatever script the operator typed them in. 7-15 digits covers E.164: more is
   // two numbers run together, refused as the new-chat panel refuses it.
-  const memberDigits = normalizePhoneDigits(newMember);
+  const memberDigits = combineCountryCodeAndNumber(getDialCodeForIso(memberCountryIso), newMember);
   const memberNumberValid = memberDigits.length >= 7 && memberDigits.length <= 15;
   // The gateway answers 200 for a membership write even when it refused some participants, and says
   // which in `results`. Returns whether every participant was accepted.
@@ -415,6 +417,12 @@ function GroupInfoDialog({ session, group, onClose, onRenamed }: GroupInfoDialog
                 if (memberNumberValid && !modalBusy) void addMember();
               }}
             >
+              <CountryCodeSelect
+                value={memberCountryIso}
+                onChange={setMemberCountryIso}
+                disabled={modalBusy}
+                compact
+              />
               <input
                 type="tel"
                 value={newMember}
